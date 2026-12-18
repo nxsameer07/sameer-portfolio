@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111a2c">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Sameer Admin</title>
+<style>
+:root{--navy:#111a2c;--card:#1b2742;--ink:#eef1f7;--muted:#9aa6c0;--line:#33415f;--pop:#ff8a2a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--navy);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:1.05rem;line-height:1.5;padding:env(safe-area-inset-top,0) 1.1rem env(safe-area-inset-bottom,0)}
+main{max-width:480px;margin:0 auto;padding:1.2rem 0 2rem}
+h1{font-size:1.5rem;margin:0 0 1rem;display:flex;align-items:center;gap:.6rem}
+h1 img{width:2rem;height:2rem;border-radius:8px}
+.card{background:var(--card);border-radius:20px;padding:1.1rem;margin-bottom:1rem}
+label{display:block;margin:.7rem 0;font-weight:600}
+input,select{display:block;width:100%;margin-top:.3rem;padding:.75rem;font:inherit;font-weight:400;color:var(--ink);background:var(--navy);border:1px solid var(--line);border-radius:12px}
+button{font:inherit;font-weight:700;background:var(--pop);color:var(--navy);border:0;padding:.8rem 1.4rem;border-radius:999px;margin:.4rem .5rem .2rem 0}
+button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--pop);outline-offset:2px}
+#st,#msg{color:var(--muted);min-height:1.5em;margin:.6rem 0 0}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:.7rem;padding:.6rem 0;border-top:1px solid var(--line)}
+li img{width:2.8rem;height:2.8rem;object-fit:cover;border-radius:8px;background:var(--navy)}
+li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li button{padding:.3rem .9rem;margin:0;font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+  <h1><img src="icon-192.png" alt="">Sameer Admin</h1>
+
+  <div class="card" id="lock">
+    <p id="msg">PIN daalo.</p>
+    <label id="tl">GitHub token<input id="tok" type="password" autocomplete="off"></label>
+    <label>PIN (4 ya zyada number)<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+    <button type="button" id="go">Unlock</button><button type="button" id="reset" class="alt">Reset</button>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="card">
+      <label>Kya add karna hai?<select id="type"><option value="photo">Photo (ek ya kai)</option><option value="link">Video link (YouTube / Instagram)</option><option value="file">Video file (25 MB tak)</option></select></label>
+      <label id="fl">Photos chuno<input id="file" type="file" accept="image/*" multiple></label>
+      <label id="ul" hidden>Video link<input id="url" type="url" placeholder="https://"></label>
+      <label>Title<input id="title" placeholder="jaise Goa trip"></label>
+      <button type="button" id="add">Add to site</button><button type="button" id="lockbtn" class="alt">Lock</button>
+      <p id="st" role="status"></p>
+    </div>
+    <div class="card"><strong>Site par ye cheezein hain</strong><ul id="list"></ul></div>
+  </div>
+</main>
+<script>
+(function(){
+var O='nxsameer07',R='sameer-portfolio',B='main',tok='';
+var enc=new TextEncoder(),dec=new TextDecoder();
+function $(i){return document.getElementById(i);}
+function b64(a){var s='';new Uint8Array(a).forEach(function(c){s+=String.fromCharCode(c);});return btoa(s);}
+function ub(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});}
+async function key(pin,salt){var k=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:150000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+async function lockTok(t,pin){var salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await key(pin,salt),c=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,enc.encode(t));localStorage.setItem('sm_lock',JSON.stringify({s:b64(salt),i:b64(iv),c:b64(c)}));}
+async function unlockTok(pin){var o=JSON.parse(localStorage.getItem('sm_lock')),k=await key(pin,ub(o.s));return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.i)},k,ub(o.c)));}
+function api(p,o){o=o||{};o.headers={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json'};return fetch('https://api.github.com/repos/'+O+'/'+R+'/contents/'+p,o);}
+async function put(p,content,msg){var sha,g=await api(p+'?ref='+B+'&t='+Date.now());if(g.ok)sha=(await g.json()).sha;var r=await api(p,{method:'PUT',body:JSON.stringify({message:msg,content:content,branch:B,sha:sha})});if(!r.ok)throw new Error('GitHub '+r.status+(r.status===401||r.status===403?' (token check karo)':''));}
+async function readData(){var g=await api('data.json?ref='+B+'&t='+Date.now());if(!g.ok)return[];var j=await g.json();return JSON.parse(dec.decode(ub(j.content.replace(/\n/g,''))));}
+function saveData(d,msg){return put('data.json',b64(enc.encode(JSON.stringify(d,null,1))),msg);}
+function st(m){$('st').textContent=m;}
+function shrink(f){return new Promise(function(res,rej){var im=new Image();im.onload=function(){var s=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8).split(',')[1]);};im.onerror=rej;im.src=URL.createObjectURL(f);});}
+function rd(f){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result.split(',')[1]);};r.onerror=rej;r.readAsDataURL(f);});}
+function setup(){var has=!!localStorage.getItem('sm_lock');$('tl').hidden=has;$('go').textContent=has?'Unlock':'Save and unlock';$('msg').textContent=has?'PIN daalo.':'Pehli baar: GitHub token aur ek PIN chuno.';$('lock').hidden=false;$('panel').hidden=true;tok='';}
+async function list(){var d=await readData(),L=$('list');L.innerHTML='';if(!d.length){L.innerHTML='<li><span>Abhi kuch add nahi kiya.</span></li>';return;}
+  d.forEach(function(it,i){var li=document.createElement('li');
+    if(it.type==='photo'){var im=document.createElement('img');im.src=it.src;im.alt='';im.onerror=function(){im.remove();};li.appendChild(im);}
+    var sp=document.createElement('span');sp.textContent=it.title+' ('+(it.type==='photo'?'photo':'video')+')';li.appendChild(sp);
+    var b=document.createElement('button');b.type='button';b.className='alt';b.textContent='Remove';
+    b.onclick=async function(){st('Hata raha hoon...');try{var x=await readData();x.splice(i,1);await saveData(x,'Remove item');st('Hat gaya. 1-2 minute mein site se jayega.');list();}catch(e){st('Error: '+e.message);}};
+    li.appendChild(b);L.appendChild(li);});}
+$('go').onclick=async function(){var pin=$('pin').value;if(pin.length<4){$('msg').textContent='PIN kam se kam 4 number ka rakho.';return;}
+  try{if(localStorage.getItem('sm_lock')){tok=await unlockTok(pin);}else{tok=$('tok').value.trim();if(!tok){$('msg').textContent='Token daalo.';return;}await lockTok(tok,pin);}
+    $('pin').value='';$('tok').value='';$('lock').hidden=true;$('panel').hidden=false;st('Loading...');await list();st('');}
+  catch(e){tok='';$('msg').textContent='Galat PIN.';}};
+$('reset').onclick=function(){localStorage.removeItem('sm_lock');setup();};
+$('lockbtn').onclick=setup;
+$('type').onchange=function(){var t=this.value;$('fl').hidden=t==='link';$('ul').hidden=t!=='link';$('file').multiple=t==='photo';$('file').accept=t==='file'?'video/*':'image/*';$('fl').firstChild.textContent=t==='photo'?'Photos chuno':'Video chuno';};
+$('add').onclick=async function(){var type=$('type').value,title=$('title').value.trim(),add=[];
+  try{
+    if(type==='link'){var u=$('url').value.trim();if(!title){st('Title likho.');return;}if(!/^https?:\/\//.test(u)){st('Sahi link daalo.');return;}add.push({type:'video',title:title,url:u});}
+    else{var fs=Array.prototype.slice.call($('file').files);if(!fs.length){st('File chuno.');return;}if(type==='file'&&!title){st('Title likho.');return;}
+      for(var i=0;i<fs.length;i++){var f=fs[i];if(type==='file'&&f.size>25e6){st('Video 25 MB se chhoti rakho.');return;}
+        st('Upload ho raha hai '+(i+1)+'/'+fs.length+'...');
+        var n='media/'+Date.now()+'-'+i+(type==='file'?'.'+((f.name.split('.').pop()||'mp4').toLowerCase()):'.jpg');
+        await put(n,type==='file'?await rd(f):await shrink(f),'Add '+n);
+        add.push({type:type==='file'?'file':'photo',title:fs.length>1?(title||'Photo')+' '+(i+1):(title||'Photo'),src:n});}}
+    st('Site update ho rahi hai...');var d=await readData();await saveData(add.concat(d),'Add items');
+    $('title').value='';$('url').value='';$('file').value='';st('Ho gaya! 1-2 minute mein site par dikhega.');list();}
+  catch(e){st('Error: '+e.message);}};
+setup();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
